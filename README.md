@@ -6,7 +6,7 @@ the [Vulpi](https://github.com/vulpi-apps/vulpi) CLI.
 | Package | Type | Architecture | Command |
 |---------|------|--------------|---------|
 | `vulpi` | Source build (`vlang`) | `x86_64`, `aarch64` | `yay -S vulpi` |
-| `vulpi-bin` | Prebuilt binary tarball | `x86_64` (`aarch64` planned for `v0.14.0+`) | `yay -S vulpi-bin` |
+| `vulpi-bin` | Prebuilt binary tarball | `x86_64`, `aarch64` | `yay -S vulpi-bin` |
 
 Both packages provide `vulpi` and conflict with each other — install one.
 
