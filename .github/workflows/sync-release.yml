@@ -102,9 +102,9 @@ jobs:
                   arm_sha = sha256_url(arm_url)
                   break
 
-          vulpi_pkgbuild = f"""# Maintainer: Ulises Jeremias <ulisescf.24@gmail.com>
+          vulpi_pkgbuild = """# Maintainer: Ulises Jeremias <ulisescf.24@gmail.com>
           pkgname=vulpi
-          pkgver={version}
+          pkgver=__VERSION__
           pkgrel=1
           pkgdesc="Cross-platform desktop application framework CLI written in V (source build)"
           arch=('x86_64' 'aarch64')
@@ -118,34 +118,37 @@ jobs:
           )
           provides=('vulpi')
           conflicts=('vulpi-bin')
-          source=("vulpi-${{pkgver}}.tar.gz::https://github.com/vulpi-apps/vulpi/archive/refs/tags/v${{pkgver}}.tar.gz")
-          sha256sums=('{src_sha}')
+          source=("vulpi-${pkgver}.tar.gz::https://github.com/vulpi-apps/vulpi/archive/refs/tags/v${pkgver}.tar.gz")
+          sha256sums=('__SRC_SHA__')
 
-          build() {{
-            cd "${{srcdir}}/vulpi-${{pkgver}}" || return 1
-            mkdir -p "${{srcdir}}/.vmodules"
-            ln -sfn "${{srcdir}}/vulpi-${{pkgver}}" "${{srcdir}}/.vmodules/vulpi"
-            VMODULES="${{srcdir}}/.vmodules" v -no-parallel -prod -cc gcc -o vulpi cmd/vulpi/
-          }}
+          build() {
+            cd "${srcdir}/vulpi-${pkgver}" || return 1
+            mkdir -p "${srcdir}/.vmodules"
+            ln -sfn "${srcdir}/vulpi-${pkgver}" "${srcdir}/.vmodules/vulpi"
+            VMODULES="${srcdir}/.vmodules" v -no-parallel -prod -cc gcc -o vulpi cmd/vulpi/
+          }
 
-          package() {{
-            cd "${{srcdir}}/vulpi-${{pkgver}}" || return 1
-            install -Dm755 vulpi "${{pkgdir}}/usr/bin/vulpi"
-            install -Dm644 LICENSE "${{pkgdir}}/usr/share/licenses/${{pkgname}}/LICENSE"
-          }}
+          package() {
+            cd "${srcdir}/vulpi-${pkgver}" || return 1
+            install -Dm755 vulpi "${pkgdir}/usr/bin/vulpi"
+            install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+          }
           """
+          vulpi_pkgbuild = vulpi_pkgbuild.replace("__VERSION__", version).replace("__SRC_SHA__", src_sha)
           Path("vulpi/PKGBUILD").write_text("\n".join(line[10:] if line.startswith("          ") else line for line in vulpi_pkgbuild.splitlines()) + "\n", encoding="utf-8")
 
           arches = ["'x86_64'"]
+          x86_tmpl = x86_url.replace(version, "${pkgver}")
           arch_blocks = [
-              f'source_x86_64=("vulpi-cli-v${{pkgver}}-linux-x86_64.tar.gz::{x86_url.replace(version, "${pkgver}")}")',
+              'source_x86_64=("vulpi-cli-v${pkgver}-linux-x86_64.tar.gz::' + x86_tmpl + '")',
               f"sha256sums_x86_64=('{x86_sha}')",
           ]
           if arm_url and arm_sha:
               arches.append("'aarch64'")
               arm_asset = arm_url.rsplit("/", 1)[-1].replace(version, "${pkgver}")
+              arm_tmpl = arm_url.replace(version, "${pkgver}")
               arch_blocks.extend([
-                  f'source_aarch64=("{arm_asset}::{arm_url.replace(version, "${pkgver}")}")',
+                  f'source_aarch64=("{arm_asset}::{arm_tmpl}")',
                   f"sha256sums_aarch64=('{arm_sha}')",
               ])
 
