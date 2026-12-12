@@ -35,15 +35,26 @@ jobs:
           from pathlib import Path
 
           any_re = re.compile(r"uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/.+)?)@([^\s#]+)")
+          expr_re = re.compile(r"\$\{\{\s*(.*?)\s*\}\}")
+          allowed_prefixes = (
+              "github.", "secrets.", "inputs.", "vars.", "needs.",
+              "steps.", "matrix.", "runner.", "env.", "job.", "strategy.",
+          )
           unpinned = []
+          bad_exprs = []
           for wf in sorted(Path(".github/workflows").glob("*.y*ml")):
               text = wf.read_text(encoding="utf-8")
               for action, ref in any_re.findall(text):
                   if not re.fullmatch(r"[0-9a-f]{40}", ref):
                       unpinned.append(f"{wf.name}: {action}@{ref}")
+              for expr in expr_re.findall(text):
+                  if not any(p in expr for p in allowed_prefixes):
+                      bad_exprs.append(f"{wf.name}: {expr}")
           if unpinned:
               raise SystemExit("Unpinned actions found:\n" + "\n".join(unpinned))
-          print("All workflow actions pinned to 40-char SHAs.")
+          if bad_exprs:
+              raise SystemExit("Invalid workflow expressions found:\n" + "\n".join(bad_exprs))
+          print("All workflow actions pinned to 40-char SHAs and expressions valid.")
           PY
 
       - name: Install shellcheck
