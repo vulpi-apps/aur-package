@@ -1,5 +1,10 @@
 # Vulpi — Arch Linux AUR Packages
 
+[![CI](https://github.com/vulpi-apps/aur-package/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vulpi-apps/aur-package/actions/workflows/ci.yml)
+[![AUR vulpi](https://img.shields.io/aur/version/vulpi?style=flat&color=1793D1&label=AUR%20vulpi)](https://aur.archlinux.org/packages/vulpi)
+[![AUR vulpi-bin](https://img.shields.io/aur/version/vulpi-bin?style=flat&color=1793D1&label=AUR%20vulpi-bin)](https://aur.archlinux.org/packages/vulpi-bin)
+[![Vulpi Release](https://img.shields.io/github/v/release/vulpi-apps/vulpi?include_prereleases&style=flat&color=EA580C&label=vulpi)](https://github.com/vulpi-apps/vulpi/releases/latest)
+
 Official GitHub repository and CI mirror for the Arch Linux AUR definitions of
 the [Vulpi](https://github.com/vulpi-apps/vulpi) CLI.
 
@@ -31,16 +36,16 @@ vulpi --help
 ## Automated Release Sync & AUR Publishing
 
 [`.github/workflows/sync-release.yml`](.github/workflows/sync-release.yml)
-updates both `vulpi` and `vulpi-bin` (including `aarch64` binary sources when
-published in `v0.14.0+`), regenerates `.SRCINFO` inside `archlinux:latest`, and
-opens a release PR from `release/<version>`.
+triggers on `repository_dispatch` (`new-release`), a daily `schedule`, or
+manual `workflow_dispatch` (defaulting to `latest`), updates both `vulpi` and
+`vulpi-bin` (including `aarch64` binary sources), regenerates `.SRCINFO` inside
+`archlinux:latest`, and opens a release PR from `release/<version>`.
 
 ### External AUR Registration Status
 
-- Publishing packages to `aur.archlinux.org` requires the packages (`vulpi` and
-  `vulpi-bin`) to be pushed over AUR SSH and `AUR_SSH_PRIVATE_KEY` to be
-  configured in repository/organization secrets.
-- As of initial scaffolding (`v0.13.0`), `vulpi` and `vulpi-bin` are not yet
-  published on `aur.archlinux.org`, and `AUR_SSH_PRIVATE_KEY` is not yet stored
-  in `vulpi-apps` GitHub Actions secrets. Once configured, `sync-release.yml`
-  supports pushing updates to `ssh://aur@aur.archlinux.org/<pkg>.git`.
+- Both [`vulpi`](https://aur.archlinux.org/packages/vulpi) and
+  [`vulpi-bin`](https://aur.archlinux.org/packages/vulpi-bin) are live on
+  `aur.archlinux.org`.
+- When `AUR_SSH_PRIVATE_KEY` is configured in repository/organization secrets,
+  `sync-release.yml` also pushes updates directly to
+  `ssh://aur@aur.archlinux.org/<pkg>.git`.

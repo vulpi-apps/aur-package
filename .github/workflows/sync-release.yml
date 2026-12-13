@@ -6,9 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to sync without leading v (e.g. 0.14.0)"
-        required: true
+        description: "Version to sync without leading v, or 'latest'"
+        required: false
+        default: "latest"
         type: string
+  schedule:
+    - cron: "37 4 * * *"
 
 permissions:
   contents: read
@@ -38,6 +41,19 @@ jobs:
         run: |
           set -euo pipefail
           RAW_VERSION="${INPUT_VERSION:-$PAYLOAD_VERSION}"
+          if [[ -z "$RAW_VERSION" || "$RAW_VERSION" == "latest" ]]; then
+            RAW_VERSION="$(python3 - <<'PY'
+          import json, os, urllib.request
+          headers = {"Accept": "application/vnd.github+json", "User-Agent": "vulpi-aur-sync"}
+          token = os.environ.get("GH_TOKEN")
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
+          req = urllib.request.Request("https://api.github.com/repos/vulpi-apps/vulpi/releases/latest", headers=headers)
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              print(json.loads(resp.read().decode("utf-8"))["tag_name"])
+          PY
+          )"
+          fi
           VERSION="${RAW_VERSION#v}"
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([a-zA-Z0-9.-]+)?$ ]]; then
             echo "::error::Invalid semantic version: '$RAW_VERSION'" >&2
@@ -85,8 +101,6 @@ jobs:
 
           src_url = f"https://github.com/vulpi-apps/vulpi/archive/refs/tags/{tag}.tar.gz"
           src_sha = sha256_url(src_url)
-          lic_url = f"https://raw.githubusercontent.com/vulpi-apps/vulpi/{tag}/LICENSE"
-          lic_sha = sha256_url(lic_url)
 
           x86_name = f"vulpi-cli-{tag}-linux-x86_64.tar.gz"
           if x86_name not in assets:
@@ -168,13 +182,11 @@ jobs:
               ")",
               "provides=('vulpi')",
               "conflicts=('vulpi')",
-              'source=("vulpi-${pkgver}-LICENSE::https://raw.githubusercontent.com/vulpi-apps/vulpi/v${pkgver}/LICENSE")',
-              f"sha256sums=('{lic_sha}')",
               *arch_blocks,
               "",
               "package() {",
               '  install -Dm755 "${srcdir}/vulpi" "${pkgdir}/usr/bin/vulpi"',
-              '  install -Dm644 "${srcdir}/vulpi-${pkgver}-LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"',
+              '  install -Dm644 "${srcdir}/licenses/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"',
               "}",
               "",
           ])
