@@ -196,16 +196,22 @@ jobs:
       - name: Regenerate .SRCINFO in archlinux:latest
         run: |
           set -euo pipefail
+          HOST_UID="$(id -u)"
+          HOST_GID="$(id -g)"
           docker run --rm \
+            -e HOST_UID="$HOST_UID" \
+            -e HOST_GID="$HOST_GID" \
             -v "$PWD:/work:rw" \
             -w /work \
             archlinux:latest \
             bash -euo pipefail -c '
               pacman -Sy --noconfirm --needed pacman-contrib base-devel >/dev/null 2>&1
               useradd -m builder
-              chown -R builder:builder /work
+              cp -a /work/vulpi /work/vulpi-bin /tmp/
+              chown -R builder:builder /tmp/vulpi /tmp/vulpi-bin
               for pkg in vulpi vulpi-bin; do
-                runuser -u builder -- bash -euo pipefail -c "cd /work/${pkg} && makepkg --printsrcinfo > .SRCINFO"
+                runuser -u builder -- bash -euo pipefail -c "cd /tmp/${pkg} && makepkg --printsrcinfo" > "/work/${pkg}/.SRCINFO"
+                chown "${HOST_UID}:${HOST_GID}" "/work/${pkg}/.SRCINFO"
               done
             '
 
@@ -215,17 +221,16 @@ jobs:
           VERSION: ${{ steps.resolve.outputs.version }}
         run: |
           set -euo pipefail
-          if git diff --quiet vulpi vulpi-bin; then
+          if git -c safe.directory="$PWD" diff --quiet vulpi vulpi-bin; then
             echo "AUR packages already up to date for ${VERSION}"
             exit 0
           fi
           BRANCH="release/${VERSION}"
-          git config user.name "Vulpi Release Bot"
-          git config user.email "ulisescf.24@gmail.com"
-          git checkout -b "$BRANCH"
-          git add vulpi/PKGBUILD vulpi/.SRCINFO vulpi-bin/PKGBUILD vulpi-bin/.SRCINFO
-          git commit -m "chore(aur): update vulpi and vulpi-bin to v${VERSION}"
-          git push -u origin "HEAD:refs/heads/${BRANCH}"
+          git -c safe.directory="$PWD" checkout -B "$BRANCH"
+          git -c safe.directory="$PWD" add vulpi/PKGBUILD vulpi/.SRCINFO vulpi-bin/PKGBUILD vulpi-bin/.SRCINFO
+          git -c safe.directory="$PWD" -c user.name="Vulpi Release Bot" -c user.email="ulisescf.24@gmail.com" \
+            commit -m "chore(aur): update vulpi and vulpi-bin to v${VERSION}"
+          git -c safe.directory="$PWD" push -f -u origin "HEAD:refs/heads/${BRANCH}"
           if gh pr list --head "$BRANCH" --state open --json number --jq -e '.[0].number' >/dev/null 2>&1; then
             echo "PR already open for ${BRANCH}"
           else
