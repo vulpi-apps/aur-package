@@ -112,6 +112,43 @@ jobs:
           print("ShellCheck passed on all workflow scripts.")
           PY
 
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Verify vulpi-bin checksums against the signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pkgver="$(sed -n 's/^pkgver=//p' vulpi-bin/PKGBUILD)"
+          tag="v${pkgver}"
+          assets=("vulpi-cli-${tag}-linux-x86_64.tar.gz")
+          grep -q "sha256sums_aarch64" vulpi-bin/PKGBUILD && assets+=("vulpi-cli-${tag}-linux-arm64.tar.gz")
+          # Archive digests must match the Sigstore-verified SHA256SUMS, and
+          # each archive's Sigstore bundle and SLSA provenance must verify.
+          scripts/verify-release.sh "$tag" "${assets[@]}" > "$RUNNER_TEMP/verified.sums"
+          for suffix in x86_64 aarch64; do
+            name="vulpi-cli-${tag}-linux-$([ "$suffix" = x86_64 ] && echo x86_64 || echo arm64).tar.gz"
+            expected="$(sed -n "s/^sha256sums_${suffix}=('\([0-9a-f]\{64\}\)')/\1/p" vulpi-bin/PKGBUILD)"
+            [[ -n "$expected" ]] || continue
+            actual="$(awk -v n="$name" '$2 == n {print $1}' "$RUNNER_TEMP/verified.sums")"
+            [[ "$expected" == "$actual" ]] || { echo "::error::${suffix}: PKGBUILD ${expected} != verified ${actual:-missing}"; exit 1; }
+          done
+          echo "vulpi-bin checksums match the verified release ${tag}"
+
+      - name: Verify vulpi source package uses the release-pinned V compiler
+        run: |
+          set -euo pipefail
+          pkgver="$(sed -n 's/^pkgver=//p' vulpi/PKGBUILD)"
+          pinned="$(sed -n 's/^_vcommit=//p' vulpi/PKGBUILD)"
+          release_pin="$(curl -fsSL "https://raw.githubusercontent.com/vulpi-apps/vulpi/v${pkgver}/.github/workflows/release.yml" \
+            | sed -n 's/^  V_PIN: "\([0-9a-f]\{40\}\)".*/\1/p' | head -n1)"
+          [[ -n "$pinned" && "$pinned" == "$release_pin" ]] || { echo "::error::PKGBUILD _vcommit (${pinned}) != V_PIN in v${pkgver} release workflow (${release_pin:-unknown})"; exit 1; }
+          if grep -qE "makedepends=.*vlang" vulpi/PKGBUILD; then
+            echo "::error::vulpi/PKGBUILD must not depend on the distro vlang package"; exit 1
+          fi
+          echo "V pin ${pinned} matches v${pkgver}"
+
       - name: Verify PKGBUILD source URLs and SHA-256 checksums
         run: |
           set -euo pipefail
