@@ -164,6 +164,11 @@ jobs:
               if not ver_m:
                   raise SystemExit(f"Missing pkgver in {pkg}/PKGBUILD")
               pkgver = ver_m.group(1).strip("'\"")
+              # Simple scalar assignments (pkgver, _vcommit, ...) used inside source URLs.
+              variables = {
+                  m.group(1): m.group(2).strip("'\"")
+                  for m in re.finditer(r'^([A-Za-z_][A-Za-z0-9_]*)=([^\s(]+)\s*$', text, re.M)
+              }
               for suffix in ["", "_x86_64", "_aarch64"]:
                   src_m = re.search(rf'^source{suffix}=\((.*?)\)', text, re.M | re.S)
                   sha_m = re.search(rf'^sha256sums{suffix}=\((.*?)\)', text, re.M | re.S)
@@ -176,7 +181,9 @@ jobs:
                   if len(urls) != len(shas):
                       raise SystemExit(f"Count mismatch for source{suffix} in {pkg}/PKGBUILD")
                   for (_, raw_url), expected_sha in zip(urls, shas):
-                      url = raw_url.replace("${pkgver}", pkgver).replace("$pkgver", pkgver)
+                      url = raw_url
+                      for name, value in variables.items():
+                          url = url.replace("${" + name + "}", value).replace("$" + name, value)
                       print(f"[{pkg}] Checking {url}")
                       h = hashlib.sha256()
                       req = urllib.request.Request(url, headers={"User-Agent": "vulpi-aur-ci"})
