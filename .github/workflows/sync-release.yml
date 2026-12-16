@@ -32,12 +32,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Resolve release assets and update PKGBUILDs
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Verify release and update PKGBUILDs
         id: resolve
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
           PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Pinned V compiler used by the source package. V_COMMIT must equal
+          # V_PIN in the vulpi release workflow; VC_* is the matching bootstrap
+          # snapshot (vlang/vc). Hashes are of the GitHub archive tarballs.
+          V_COMMIT: 4446856e74ef128041009d756a0edbf8967a7130
+          V_SHA256: 7692290b34d049808aaa65b3fc6051a14795e32063154fb297ef00f1f6c82123
+          VC_COMMIT: 57198790d98d7f5d5099a22d062945eb64a128d2
+          VC_SHA256: 3cb5400a1b6957fd8af5425fe7faecaea6397bcef3b23fc5ca8a20c14606c79f
         run: |
           set -euo pipefail
           RAW_VERSION="${INPUT_VERSION:-$PAYLOAD_VERSION}"
@@ -60,8 +70,37 @@ jobs:
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          TAG="v${VERSION}"
 
-          python3 - "$VERSION" <<'PY'
+          # Binary checksums come only from the signed SHA256SUMS, and every
+          # archive is additionally verified (Sigstore bundle + SLSA
+          # provenance). Retry to tolerate assets that are still uploading.
+          assets=(
+            "vulpi-cli-${TAG}-linux-x86_64.tar.gz"
+            "vulpi-cli-${TAG}-linux-arm64.tar.gz"
+          )
+          for attempt in 1 2 3 4 5 6; do
+            if scripts/verify-release.sh "$TAG" "${assets[@]}" > "$RUNNER_TEMP/verified.sums"; then
+              break
+            fi
+            if [[ "$attempt" -eq 6 ]]; then
+              echo "::error::Release ${TAG} could not be verified; refusing to update the PKGBUILDs." >&2
+              exit 1
+            fi
+            echo "::warning::Verification attempt ${attempt}/6 failed; retrying in 30s"
+            sleep 30
+          done
+
+          # The source package must be built with the V compiler commit the
+          # release pipeline used. Refuse to proceed if the pins below drifted.
+          release_v_pin="$(curl -fsSL "https://raw.githubusercontent.com/vulpi-apps/vulpi/${TAG}/.github/workflows/release.yml" \
+            | sed -n 's/^  V_PIN: "\([0-9a-f]\{40\}\)".*/\1/p' | head -n1)"
+          if [[ "$release_v_pin" != "$V_COMMIT" ]]; then
+            echo "::error::V pin in ${TAG} release workflow (${release_v_pin:-unknown}) differs from the pin in this workflow (${V_COMMIT}). Update V_COMMIT, V_SHA256, VC_COMMIT and VC_SHA256 first." >&2
+            exit 1
+          fi
+
+          python3 - "$VERSION" "$RUNNER_TEMP/verified.sums" <<'PY'
           import hashlib
           import json
           import os
@@ -70,12 +109,9 @@ jobs:
           import urllib.request
           from pathlib import Path
 
-          version = sys.argv[1]
+          version, sums_path = sys.argv[1], sys.argv[2]
           tag = f"v{version}"
-          headers = {"Accept": "application/vnd.github+json", "User-Agent": "vulpi-aur-sync"}
-          token = os.environ.get("GH_TOKEN")
-          if token:
-              headers["Authorization"] = f"Bearer {token}"
+          base = f"https://github.com/vulpi-apps/vulpi/releases/download/{tag}"
 
           def sha256_url(url: str) -> str:
               for attempt in range(1, 13):
@@ -93,28 +129,20 @@ jobs:
                       time.sleep(10)
               raise RuntimeError("unreachable")
 
-          api_url = f"https://api.github.com/repos/vulpi-apps/vulpi/releases/tags/{tag}"
-          req = urllib.request.Request(api_url, headers=headers)
-          with urllib.request.urlopen(req, timeout=30) as resp:
-              release = json.loads(resp.read().decode("utf-8"))
-          assets = {a["name"]: a["browser_download_url"] for a in release.get("assets", [])}
+          # Verified binary digests (signed SHA256SUMS + Sigstore + provenance).
+          digests = {}
+          for line in Path(sums_path).read_text(encoding="utf-8").splitlines():
+              digest, name = line.split(None, 1)
+              digests[name.strip()] = digest
 
-          src_url = f"https://github.com/vulpi-apps/vulpi/archive/refs/tags/{tag}.tar.gz"
-          src_sha = sha256_url(src_url)
+          # The GitHub tag archive is not covered by SHA256SUMS; its digest is
+          # recorded as published at sync time (see README, Checksum verification).
+          src_sha = sha256_url(f"https://github.com/vulpi-apps/vulpi/archive/refs/tags/{tag}.tar.gz")
 
           x86_name = f"vulpi-cli-{tag}-linux-x86_64.tar.gz"
-          if x86_name not in assets:
-              raise SystemExit(f"Required release asset {x86_name} missing in {tag}")
-          x86_url = assets[x86_name]
-          x86_sha = sha256_url(x86_url)
-
-          arm_url = None
-          arm_sha = None
-          for cand in [f"vulpi-cli-{tag}-linux-arm64.tar.gz", f"vulpi-cli-{tag}-linux-aarch64.tar.gz"]:
-              if cand in assets:
-                  arm_url = assets[cand]
-                  arm_sha = sha256_url(arm_url)
-                  break
+          arm_name = f"vulpi-cli-{tag}-linux-arm64.tar.gz"
+          x86_url, x86_sha = f"{base}/{x86_name}", digests[x86_name]
+          arm_url, arm_sha = f"{base}/{arm_name}", digests[arm_name]
 
           vulpi_pkgbuild = """# Maintainer: Ulises Jeremias <ulisescf.24@gmail.com>
           pkgname=vulpi
@@ -125,21 +153,35 @@ jobs:
           url="https://vulpi-apps.github.io/"
           license=('MIT')
           depends=('glibc')
-          makedepends=('vlang')
+          # The V compiler is built from the exact commit the release pipeline uses
+          # (V_PIN in vulpi's release workflow), bootstrapped from the matching pinned
+          # vlang/vc snapshot, instead of the rolling distro `vlang` package.
+          makedepends=('gcc' 'make')
           optdepends=(
             'webkit2gtk-4.1: WebKitGTK 4.1 runtime for building and running Vulpi desktop apps'
             'gtk3: GTK 3 windowing toolkit for Vulpi desktop apps'
           )
           provides=('vulpi')
           conflicts=('vulpi-bin')
-          source=("vulpi-${pkgver}.tar.gz::https://github.com/vulpi-apps/vulpi/archive/refs/tags/v${pkgver}.tar.gz")
-          sha256sums=('__SRC_SHA__')
+          _vcommit=__VCOMMIT__
+          _vccommit=__VCCOMMIT__
+          source=("vulpi-${pkgver}.tar.gz::https://github.com/vulpi-apps/vulpi/archive/refs/tags/v${pkgver}.tar.gz"
+                  "v-${_vcommit}.tar.gz::https://github.com/vlang/v/archive/${_vcommit}.tar.gz"
+                  "vc-${_vccommit}.tar.gz::https://github.com/vlang/vc/archive/${_vccommit}.tar.gz")
+          sha256sums=('__SRC_SHA__'
+                      '__V_SHA__'
+                      '__VC_SHA__')
 
           build() {
+            # Build the pinned V compiler offline from the pinned vc bootstrap snapshot.
+            rm -rf "${srcdir}/v-${_vcommit}/vc"
+            mv "${srcdir}/vc-${_vccommit}" "${srcdir}/v-${_vcommit}/vc"
+            make -C "${srcdir}/v-${_vcommit}" local=1 CC=gcc
+
             cd "${srcdir}/vulpi-${pkgver}" || return 1
             mkdir -p "${srcdir}/.vmodules"
             ln -sfn "${srcdir}/vulpi-${pkgver}" "${srcdir}/.vmodules/vulpi"
-            VMODULES="${srcdir}/.vmodules" v -no-parallel -prod -cc gcc -o vulpi cmd/vulpi/
+            VMODULES="${srcdir}/.vmodules" "${srcdir}/v-${_vcommit}/v" -no-parallel -prod -cc gcc -o vulpi cmd/vulpi/
           }
 
           package() {
@@ -148,8 +190,15 @@ jobs:
             install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
           }
           """
-          vulpi_pkgbuild = vulpi_pkgbuild.replace("__VERSION__", version).replace("__SRC_SHA__", src_sha)
-          Path("vulpi/PKGBUILD").write_text("\n".join(line[10:] if line.startswith("          ") else line for line in vulpi_pkgbuild.splitlines()) + "\n", encoding="utf-8")
+          vulpi_pkgbuild = (
+              vulpi_pkgbuild.replace("__VERSION__", version)
+              .replace("__SRC_SHA__", src_sha)
+              .replace("__VCOMMIT__", os.environ["V_COMMIT"])
+              .replace("__V_SHA__", os.environ["V_SHA256"])
+              .replace("__VCCOMMIT__", os.environ["VC_COMMIT"])
+              .replace("__VC_SHA__", os.environ["VC_SHA256"])
+          )
+          Path("vulpi/PKGBUILD").write_text(vulpi_pkgbuild.strip("\n") + "\n", encoding="utf-8")
 
           arches = ["'x86_64'"]
           x86_tmpl = x86_url.replace(version, "${pkgver}")
