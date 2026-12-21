@@ -1,6 +1,6 @@
 # Maintainer: Ulises Jeremias <ulisescf.24@gmail.com>
 pkgname=vulpi-bin
-pkgver=0.20.2
+pkgver=0.21.0
 pkgrel=1
 pkgdesc="Cross-platform desktop application framework CLI written in V (prebuilt binary)"
 arch=('x86_64' 'aarch64')
@@ -14,9 +14,9 @@ optdepends=(
 provides=('vulpi')
 conflicts=('vulpi')
 source_x86_64=("vulpi-cli-v${pkgver}-linux-x86_64.tar.gz::https://github.com/vulpi-apps/vulpi/releases/download/v${pkgver}/vulpi-cli-v${pkgver}-linux-x86_64.tar.gz")
-sha256sums_x86_64=('70736aaa7c4c430e96abc830b1d1a05cbf22e01cc9780ec299a75423e67a5354')
+sha256sums_x86_64=('d4ce2c1294e42328a2d0c28598b62133a32f1b1af5b07c3359da63e2dc70712f')
 source_aarch64=("vulpi-cli-v${pkgver}-linux-arm64.tar.gz::https://github.com/vulpi-apps/vulpi/releases/download/v${pkgver}/vulpi-cli-v${pkgver}-linux-arm64.tar.gz")
-sha256sums_aarch64=('13594d1a061bcdb58b4c8d80ab2dad545f71e33d2f5b792dc72042969395aad7')
+sha256sums_aarch64=('5973c3c4dde6d892215bfaab86056d4c78801f856e6d8715f137ed1cba53d93f')
 
 package() {
   install -Dm755 "${srcdir}/vulpi" "${pkgdir}/usr/bin/vulpi"
