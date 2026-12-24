@@ -1,6 +1,6 @@
 # Maintainer: Ulises Jeremias <ulisescf.24@gmail.com>
 pkgname=vulpi
-pkgver=0.23.1
+pkgver=0.24.0
 pkgrel=1
 pkgdesc="Cross-platform desktop application framework CLI written in V (source build)"
 arch=('x86_64' 'aarch64')
@@ -22,7 +22,7 @@ _vccommit=57198790d98d7f5d5099a22d062945eb64a128d2
 source=("vulpi-${pkgver}.tar.gz::https://github.com/vulpi-apps/vulpi/archive/refs/tags/v${pkgver}.tar.gz"
         "v-${_vcommit}.tar.gz::https://github.com/vlang/v/archive/${_vcommit}.tar.gz"
         "vc-${_vccommit}.tar.gz::https://github.com/vlang/vc/archive/${_vccommit}.tar.gz")
-sha256sums=('61ea5b39534643bc9dbaa8174b58a446466fd16dca1e4bcb0e007fbb91973707'
+sha256sums=('09b09992f59a8c7bfeeb925f2644a403f5cec92502c69429bef378307e59b191'
             '7692290b34d049808aaa65b3fc6051a14795e32063154fb297ef00f1f6c82123'
             '3cb5400a1b6957fd8af5425fe7faecaea6397bcef3b23fc5ca8a20c14606c79f')
 
