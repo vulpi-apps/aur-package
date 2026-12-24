@@ -1,6 +1,6 @@
 pkgbase = vulpi
 	pkgdesc = Cross-platform desktop application framework CLI written in V (source build)
-	pkgver = 0.22.2
+	pkgver = 0.22.3
 	pkgrel = 1
 	url = https://vulpi-apps.github.io/
 	arch = x86_64
@@ -13,10 +13,10 @@ pkgbase = vulpi
 	optdepends = gtk3: GTK 3 windowing toolkit for Vulpi desktop apps
 	provides = vulpi
 	conflicts = vulpi-bin
-	source = vulpi-0.22.2.tar.gz::https://github.com/vulpi-apps/vulpi/archive/refs/tags/v0.22.2.tar.gz
+	source = vulpi-0.22.3.tar.gz::https://github.com/vulpi-apps/vulpi/archive/refs/tags/v0.22.3.tar.gz
 	source = v-4446856e74ef128041009d756a0edbf8967a7130.tar.gz::https://github.com/vlang/v/archive/4446856e74ef128041009d756a0edbf8967a7130.tar.gz
 	source = vc-57198790d98d7f5d5099a22d062945eb64a128d2.tar.gz::https://github.com/vlang/vc/archive/57198790d98d7f5d5099a22d062945eb64a128d2.tar.gz
-	sha256sums = 348fef5f0ce7caa8e016ab3418a509ecdd396ae63e93077e2b874286ac742b80
+	sha256sums = 3740fa9613e03452ff153328e470128511346422d45b0e54a262db0b6c472fcb
 	sha256sums = 7692290b34d049808aaa65b3fc6051a14795e32063154fb297ef00f1f6c82123
 	sha256sums = 3cb5400a1b6957fd8af5425fe7faecaea6397bcef3b23fc5ca8a20c14606c79f
 
